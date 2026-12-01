@@ -1,6 +1,6 @@
 ---
 name: jira
-description: 'Fetch, inspect and update JIRA (Server/Data Center) issues. Use when the user provides a JIRA ticket as a URL (.../browse/KEY-123) or a bare key/number (KEY-123), or asks to "read this jira", "look up ticket", "show issue", "fetch jira", "get the comments on", run a JQL search, move/transition a ticket to a status, or create a sub-task. Configured via the JIRA_BASE_URL and JIRA_TOKEN env vars.'
+description: 'Fetch, inspect and update JIRA (Server/Data Center) issues. Use when the user provides a JIRA ticket as a URL (.../browse/KEY-123) or a bare key/number (KEY-123), or asks to "read this jira", "look up ticket", "show issue", "fetch jira", "get the comments on", run a JQL search, move/transition a ticket to a status, add a comment, or create a sub-task. Configured via the JIRA_BASE_URL and JIRA_TOKEN env vars.'
 ---
 
 # JIRA
@@ -61,6 +61,7 @@ Write commands (run only when the user asked for the change):
 | `jira.sh transitions <key\|url>` | List available transitions: id, name, target status |
 | `jira.sh transition <key\|url> <name\|status\|id>` | Move the issue. Matches exactly (case-insensitive) on transition id, name or target status; otherwise lists the options and changes nothing |
 | `jira.sh create-subtask <parent> <summary> [--desc TEXT \| --desc-file FILE]` | Create a sub-task in the parent's project; prints key and URL. Description is Jira wiki markup (`*bold*`, `{{code}}`, `* bullet`) |
+| `jira.sh comment <key\|url> <text>` or `jira.sh comment <key\|url> --file FILE` | Add a comment (Jira wiki markup); prints comment id and link. Use `--file` for multi-line text |
 
 ## Input normalization
 
@@ -84,6 +85,8 @@ The script accepts any of these and resolves to the issue key:
   closest and tell the user which status you used, or ask when it is unclear.
 - Before `create-subtask`, confirm the parent (search for it if the user names
   it loosely). It cannot be a sub-task itself.
+- Before `comment`, show the user the exact text and target issue unless they
+  dictated it verbatim. Comments notify watchers and cannot be unsent.
 - Never print the token.
 
 Offline verification: `bash <this skill dir>/test_jira.sh`.

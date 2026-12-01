@@ -133,6 +133,32 @@ diagrams() {
   (( failed == 0 )) || { printf 'Incomplete: some diagrams could not be read.\n' >&2; exit 2; }
 }
 
+images() {
+  local out n=0 failed=0 kind ref heading file
+  out="$(mktemp -d "${TMPDIR:-/tmp}/confluence-images.XXXXXX")"
+  printf 'Images on page %s (files in %s)\n\n' "$1" "$out"
+  while IFS=$'\x1f' read -r kind ref heading; do
+    n=$((n + 1))
+    printf '# %s. %s\nSection: %s\n' "$n" "${ref:-(no filename)}" "${heading:--}"
+    if [[ "$kind" == url ]]; then
+      # External image: never send the token off-host.
+      printf 'Image:   (external URL; not downloaded)\n\n'; continue
+    elif [[ "$kind" != attachment || -z "$ref" ]]; then
+      # shortcut: attachments of other pages are not resolved; look the page up if one matters.
+      printf 'Image:   (attachment on another page; not downloaded)\n\n'; failed=1; continue
+    fi
+    file="$out/$n-$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '_')"
+    # No version pin: inline images always render the latest attachment version.
+    if download "$1/$(jq -rn --arg s "$ref" '$s | @uri')?api=v2" "$file" 2>/dev/null; then
+      printf 'Image:   %s\n\n' "$file"
+    else
+      printf 'Image:   (download failed)\n\n'; failed=1
+    fi
+  done < <(printf '%s' "$json" | jq -r '.body.storage.value' | python3 "$HERE/drawio.py" images)
+  (( n > 0 )) || printf 'No images found.\n'
+  (( failed == 0 )) || { printf 'Incomplete: some images could not be read.\n' >&2; exit 2; }
+}
+
 page() {
   local json
   json="$(api "$1?expand=body.view,body.storage,space,version,ancestors")" || return 1
@@ -190,6 +216,7 @@ if [[ "$command" == --help || "$command" == -h ]]; then
     'confluence.sh tree <url|id> [--depth N]      Page tree (default depth 10)' \
     'confluence.sh raw <url|id>                  Expanded page JSON' \
     'confluence.sh diagrams <url|id>             draw.io diagrams: text summary + PNG paths' \
+    'confluence.sh images <url|id>               Embedded images: section + local file paths' \
     'confluence.sh search <CQL>                  Pages matching CQL (max 50)' \
     'Write commands (only when the user asked for the change):' \
     'confluence.sh update <url|id> <storage.html> [--title T] [--message M]' \
@@ -204,7 +231,7 @@ if [[ "$command" == --help || "$command" == -h ]]; then
 fi
 [[ "${CONFLUENCE_BASE_URL:-}" =~ ^https://[^/?#[:space:]]+(/[^?#[:space:]]*)?$ ]] ||
   die "CONFLUENCE_BASE_URL must be set to an https:// URL, e.g. https://wiki.example.com"
-case "$command" in page|raw|children|tree|diagrams|search|update|attach|drawio-publish) ;; *) die "unknown command: $command" ;; esac
+case "$command" in page|raw|children|tree|diagrams|images|search|update|attach|drawio-publish) ;; *) die "unknown command: $command" ;; esac
 (( $# >= 2 )) || die "missing argument (try --help)"
 [[ "$command" == search ]] || id="$(normalize_id "$2")"
 depth=10
@@ -240,7 +267,7 @@ fi
 command -v curl >/dev/null || die "curl is required"
 command -v jq >/dev/null || die "jq is required"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[[ ! "$command" =~ ^(diagrams|drawio-publish)$ ]] || command -v python3 >/dev/null || die "python3 is required"
+[[ ! "$command" =~ ^(diagrams|images|drawio-publish)$ ]] || command -v python3 >/dev/null || die "python3 is required"
 
 case "$command" in
   page|raw)
@@ -262,6 +289,10 @@ case "$command" in
   diagrams)
     json="$(page "$id")"
     diagrams "$id"
+    ;;
+  images)
+    json="$(page "$id")"
+    images "$id"
     ;;
   search)
     api "search?limit=50&expand=space&cql=$(jq -rn --arg s "$2" '$s | @uri')" | jq -r --arg base "$BASE" '

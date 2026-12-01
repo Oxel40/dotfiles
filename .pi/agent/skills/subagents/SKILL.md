@@ -33,8 +33,8 @@ Each bash call starts a fresh shell, so use the literal echoed path afterwards.
 1. Write each brief to `$RUN/<name>.task.md` with the `write` tool. The worker sees none of your context. Include the goal, cwd, relevant files, constraints and the exact report format. Keep reports short; you read the report, not the transcript.
 2. Spawn (returns immediately):
    ```bash
-   $S/spawn.sh scout-auth $RUN/scout-auth.task.md /path/to/repo -- --model github-copilot/gpt-6-luna:medium --tools read,grep,find,ls,bash,write
-   $S/spawn.sh scout-db   $RUN/scout-db.task.md   /path/to/repo -- --model github-copilot/gpt-6-luna:medium --tools read,grep,find,ls,bash,write
+   $S/spawn.sh scout-auth $RUN/scout-auth.task.md /path/to/repo -- --model github-copilot/claude-haiku-5.5:medium --tools read,grep,find,ls,bash,write
+   $S/spawn.sh scout-db   $RUN/scout-db.task.md   /path/to/repo -- --model github-copilot/claude-haiku-5.5:medium --tools read,grep,find,ls,bash,write
    ```
 3. **Print the watch command for the user, copied exactly** from spawn.sh's output, in a code block, once per run:
    `TMUX_TMPDIR=/var/folders/.../T/ tmux attach -t pi-fleet-<project>-<run>`
@@ -59,14 +59,18 @@ Stuck agent (no `.done`, idle pane)? Peek at it. It may be sitting at a prompt s
 
 ## Model choice
 
-Pick from this table. Do not invent others. Omit `--model` to inherit the default.
+Pick from this table (checked 2026-11). Do not invent others. Pass `--model` every time: omitting it gives the settings default, not your own model. If a model fails to start, check `pi --list-models`.
 
-| Role | Model | Tools |
-|------|-------|-------|
-| scout (find/map/summarize code) | `github-copilot/gpt-6-luna:medium` | `read,grep,find,ls,bash,write` |
-| planner / hard reasoning | default (omit) | `read,grep,find,ls,bash,write` |
-| implementer | default (omit) | default (omit) |
-| reviewer | `github-copilot/gpt-6-sol` (a different model family from the implementer catches more) | `read,grep,find,ls,bash,write` |
+| Role | Model | Tools | Example task |
+|------|-------|-------|--------------|
+| scout (find/map/summarize code) | `github-copilot/claude-haiku-5.5:medium` | `read,grep,find,ls,bash,write` | "List every caller of `X` with file:line" |
+| mechanical worker | `github-copilot/gpt-6-luna:medium` | default (omit) | Rename a symbol across files, bulk-format, fill a template |
+| implementer | `github-copilot/claude-sonnet-5.5:high` | default (omit) | Add an endpoint with tests across several files |
+| reviewer | `github-copilot/gpt-6.2-sol:high` (a different model family from the implementer catches more) | `read,grep,find,ls,bash,write` | Review a diff written by a Claude implementer |
+| planner / hard debugging | `github-copilot/claude-opus-5.5:high` | `read,grep,find,ls,bash,write` | Plan a change across layers, find a cause that spans several files |
+| long autonomous run | `github-copilot/claude-fable-5.2:high` | default (omit) | Multi-hour build or deep investigation of an unfamiliar codebase. 2× Opus price, only when the user asks |
+
+Thinking: `high` by default, `xhigh` only for the hardest tasks, never `max` (benchmarks show no gain over `xhigh`).
 
 Every agent needs `write` (for its report) and `bash` (to spawn children). For read-only roles, say in the brief: "do not modify files except your report". Neither `bash` nor `write` is truly read-only.
 

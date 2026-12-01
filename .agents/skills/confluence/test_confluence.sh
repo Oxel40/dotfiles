@@ -20,6 +20,7 @@ curl() {
     case "$url" in
       */30/My%20diagram.png?api=v2\&version=7) printf 'PNG' >"$out" ;;
       */30/My%20diagram?api=v2\&version=7) printf '<mxfile><diagram name="P1">%s</diagram></mxfile>' "$ZMODEL" >"$out" ;;
+      */31/a%20b.png?api=v2) printf 'IMG' >"$out" ;;
       *) return 22 ;;
     esac
     return
@@ -60,6 +61,9 @@ curl() {
     malformed) printf '{}'; return ;;
   esac
   case "$url" in
+    *'/31?expand='*)
+      jq -n '{id:"31",type:"page",title:"I",body:{storage:{value:"<h2>Notes</h2><ac:image ac:height=\"250\"><ri:attachment ri:filename=\"a b.png\" /></ac:image><ac:image><ri:url ri:value=\"https://evil.invalid/x.png\" /></ac:image><ac:image><ri:attachment ri:filename=\"o.png\"><ri:page ri:content-title=\"Other\" /></ri:attachment></ac:image>"}}}'
+      ;;
     *'/30?expand='*)
       jq -n '{id:"30",type:"page",title:"D",body:{storage:{value:"<h2>4.1 <em>Model</em></h2><ac:structured-macro ac:name=\"drawio\"><ac:parameter ac:name=\"diagramName\">My diagram</ac:parameter><ac:parameter ac:name=\"revision\">7</ac:parameter></ac:structured-macro><ac:structured-macro ac:name=\"drawio\"><ac:parameter ac:name=\"diagramName\">Gone</ac:parameter></ac:structured-macro>"}}}'
       ;;
@@ -144,6 +148,10 @@ expect_status 2 diagrams 30
 [[ "$output" == *'  - Svc A'* && "$output" == *'  - Svc B'* ]]
 [[ "$output" == *'  - Svc A -> Svc B : calls [cardinality 1 : 0..*]'* ]]
 [[ "$output" == *'# 2. Gone'*'(download failed)'* && "$output" == *'Incomplete:'* ]]
+expect_status 2 images 31
+[[ "$output" == *'# 1. a b.png'*'Section: Notes'*'Image:   /'*'1-a_b.png'* ]]
+[[ "$output" == *'# 2. https://evil.invalid/x.png'*'(external URL; not downloaded)'* ]]
+[[ "$output" == *'# 3. o.png'*'(attachment on another page; not downloaded)'*'Incomplete:'* ]]
 # Short links decode to the little-endian page ID (nlqYrQ is a real one).
 short="$(python3 -c 'import base64;print(base64.b64encode((2830402104).to_bytes(8,"little")).decode().rstrip("=").rstrip("A").replace("/","-").replace("+","_"))')"
 expect_status 0 page "https://wiki.example.com/x/$short"
@@ -174,4 +182,4 @@ if printf '<h1>M</h1>' | python3 "$(dirname "$HELPER")/drawio.py" set-macro New 
   echo 'set-macro should refuse a missing or ambiguous anchor' >&2; exit 1
 fi
 rm -r "$tmp"
-printf 'PASS: URL parsing, short links, page/raw output, search, pagination, hierarchy, limits, auth, diagrams, writes, and failures\n'
+printf 'PASS: URL parsing, short links, page/raw output, search, pagination, hierarchy, limits, auth, diagrams, images, writes, and failures\n'

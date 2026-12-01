@@ -2,6 +2,7 @@
 """draw.io helpers for confluence.sh (stdlib only).
 
   drawio.py macros < storage.xml   \x1f-separated: pageId-or-empty, name, revision, heading
+  drawio.py images < storage.xml   \x1f-separated: kind (attachment|other-page|url), filename-or-url, heading
   drawio.py summary FILE           Shapes and connections as text
   drawio.py render FILE OUT.png    Render with headless Chrome; prints "WIDTH HEIGHT"
   drawio.py set-macro NAME REV W H [ANCHOR] < storage > storage
@@ -14,6 +15,8 @@ import xml.etree.ElementTree as ET
 MACRO = re.compile(r'<ac:structured-macro ac:name="(?:inc-)?drawio".*?</ac:structured-macro>', re.S)
 HEADING = re.compile(r'<h[1-6][^>]*>(.*?)</h[1-6]>', re.S)
 PARAM = re.compile(r'<ac:parameter ac:name="(\w+)">([^<]*)</ac:parameter>')
+IMAGE = re.compile(r'<ac:image\b.*?</ac:image>', re.S)
+ATTR = re.compile(r'(ri:[\w-]+)="([^"]*)"')
 ENDS = {'ERone': '1', 'ERmandOne': '1', 'ERzeroToOne': '0..1', 'ERmany': '*',
         'ERoneToMany': '1..*', 'ERzeroToMany': '0..*'}
 
@@ -38,6 +41,19 @@ def macros(storage):
                          field(params.get('diagramName', '')),
                          revision if revision.isdigit() else '',
                          field(text(headings[-1]) if headings else '')]))
+
+
+def images(storage):
+    for m in IMAGE.finditer(storage):
+        tag, attrs = m.group(0), {k: html.unescape(v) for k, v in ATTR.findall(m.group(0))}
+        headings = HEADING.findall(storage, 0, m.start())
+        if '<ri:url' in tag:
+            kind, ref = 'url', attrs.get('ri:value', '')
+        else:
+            # Attachment owned by another page (ri:page/ri:content-entity) can't be fetched by this page's ID.
+            kind = 'other-page' if re.search(r'<ri:(page|blog-post|content-entity)\b', tag) else 'attachment'
+            ref = attrs.get('ri:filename', '')
+        print('\x1f'.join([kind, field(ref), field(text(headings[-1]) if headings else '')]))
 
 
 def models(path):
@@ -189,6 +205,8 @@ def set_macro(storage, name, rev, width, height, anchor=None):
 if __name__ == '__main__':
     if sys.argv[1:] == ['macros']:
         macros(sys.stdin.read())
+    elif sys.argv[1:] == ['images']:
+        images(sys.stdin.read())
     elif len(sys.argv) == 3 and sys.argv[1] == 'summary':
         summary(sys.argv[2])
     elif len(sys.argv) == 4 and sys.argv[1] == 'render':

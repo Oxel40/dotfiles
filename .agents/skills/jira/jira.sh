@@ -166,6 +166,20 @@ cmd_transition() {
   cmd_issue "$key" | grep -E '^(Key|Status):'
 }
 
+cmd_comment() {
+  local key body
+  case "$#:${2:-}" in
+    2:--file) die "missing value for --file" ;;
+    2:*) body="$2" ;;
+    3:--file) [ -f "$3" ] || die "no such file: $3"; body="$(cat "$3")" ;;
+    *) die "usage: comment <key|url> <text> | comment <key|url> --file FILE" ;;
+  esac
+  [ -n "${body//[[:space:]]/}" ] || die "comment is empty"
+  key="$(normalize_key "$1")"
+  send POST "/rest/api/2/issue/$key/comment" "$(jq -n --arg b "$body" '{body: $b}')" |
+    jq -r --arg u "$BASE/browse/$key" '"\(.id)\t\($u)?focusedCommentId=\(.id)"'
+}
+
 cmd_create_subtask() {
   [ $# -ge 2 ] || die "usage: create-subtask <parent key|url> <summary> [--desc TEXT | --desc-file FILE]"
   local parent summary desc="" pjson project type body
@@ -213,6 +227,7 @@ main() {
     transitions) cmd_transitions "$@" ;;
     transition)  cmd_transition "$@" ;;
     create-subtask) cmd_create_subtask "$@" ;;
+    comment)     cmd_comment "$@" ;;
     ""|-h|--help)
       cat <<EOF
 jira.sh <command> <key|url> [args]
@@ -228,6 +243,7 @@ Write commands (only when the user asked for the change):
   transition <key|url> <name|status|id> move the issue (exact match, else lists options)
   create-subtask <parent> <summary> [--desc TEXT | --desc-file FILE]
                                         create a sub-task (wiki markup description)
+  comment <key|url> <text> | --file FILE add a comment (wiki markup); prints id and link
 EOF
       ;;
     *) die "unknown command: $sub (try --help)" ;;
